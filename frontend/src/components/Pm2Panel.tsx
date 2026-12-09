@@ -9,7 +9,8 @@ import Pm2StartForm from "./pm2/Pm2StartForm";
 import {
   PM2_LOG_LINES,
   computePm2Stats,
-  filterPm2Apps
+  filterPm2Groups,
+  groupPm2Apps
 } from "./pm2/helpers";
 
 type Props = {
@@ -44,14 +45,23 @@ function Pm2Panel({ servers, onError }: Props) {
 
   const selectedServerId = serverId ? Number(serverId) : null;
   const stats = useMemo(() => computePm2Stats(apps), [apps]);
-  const filteredApps = useMemo(() => filterPm2Apps(apps, query, statusFilter), [apps, query, statusFilter]);
+  const appGroups = useMemo(() => groupPm2Apps(apps), [apps]);
+  const filteredGroups = useMemo(
+    () => filterPm2Groups(appGroups, query, statusFilter),
+    [appGroups, query, statusFilter]
+  );
 
   async function loadApps(id: number, user = runAsUser) {
     setLoadingApps(true);
     try {
       const data = await api.listPm2Apps(id, user || undefined);
       setApps(data);
-      setStatus(data.length ? `Процессов: ${data.length}` : "В PM2 нет приложений.");
+      const groups = groupPm2Apps(data);
+      setStatus(
+        data.length
+          ? `Приложений: ${groups.length} · инстансов: ${data.length}`
+          : "В PM2 нет приложений."
+      );
     } catch (err) {
       setApps([]);
       onError(err instanceof Error ? err.message : "Не удалось загрузить список PM2.");
@@ -183,7 +193,7 @@ function Pm2Panel({ servers, onError }: Props) {
       <PageHero
         eyebrow="Операции"
         title="PM2"
-        description="Процессы Node/Python: статус, метрики, логи (последние 50 строк) и управление."
+        description="Процессы и cluster-инстансы: иерархия, статус, метрики, логи (50 строк) и управление."
         actions={
           selectedServerId ? (
             <>
@@ -251,8 +261,9 @@ function Pm2Panel({ servers, onError }: Props) {
               className={`fleet-stat neutral ${statusFilter === "all" ? "is-active" : ""} is-clickable`}
               onClick={() => setStatusFilter("all")}
             >
-              <span>Всего</span>
-              <strong>{stats.total}</strong>
+              <span>Приложения</span>
+              <strong>{stats.apps}</strong>
+              <small className="muted">{stats.instances} инст. · {stats.clusters} cluster</small>
             </button>
             <button
               type="button"
@@ -261,6 +272,7 @@ function Pm2Panel({ servers, onError }: Props) {
             >
               <span>Online</span>
               <strong>{stats.online}</strong>
+              <small className="muted">инстансы</small>
             </button>
             <button
               type="button"
@@ -269,6 +281,7 @@ function Pm2Panel({ servers, onError }: Props) {
             >
               <span>Stopped</span>
               <strong>{stats.stopped}</strong>
+              <small className="muted">инстансы</small>
             </button>
             <button
               type="button"
@@ -277,6 +290,7 @@ function Pm2Panel({ servers, onError }: Props) {
             >
               <span>Errored</span>
               <strong>{stats.errored}</strong>
+              <small className="muted">инстансы</small>
             </button>
           </section>
 
@@ -290,18 +304,20 @@ function Pm2Panel({ servers, onError }: Props) {
             />
           ) : null}
 
-          <PageToolbar meta={`${filteredApps.length} из ${apps.length}`}>
+          <PageToolbar
+            meta={`${filteredGroups.length} прил. · ${filteredGroups.reduce((n, g) => n + g.instances.length, 0)} инст.`}
+          >
             <label className="toolbar-search">
               Поиск
               <input
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Имя, id, режим…"
+                placeholder="Имя, pm_id, pid, режим…"
               />
             </label>
             <label>
-              Статус
+              Статус инстанса
               <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                 <option value="all">Любой</option>
                 <option value="online">online</option>
@@ -313,8 +329,12 @@ function Pm2Panel({ servers, onError }: Props) {
 
           <Panel
             className="pm2-panel"
-            title="Процессы"
-            description={loadingApps ? "Загрузка…" : `Пользователь ${runAsUser}`}
+            title="Процессы и cluster-инстансы"
+            description={
+              loadingApps
+                ? "Загрузка…"
+                : `Пользователь ${runAsUser} · действия управляют всем процессом PM2`
+            }
           >
             {apps.length === 0 && !loadingApps ? (
               <EmptyState
@@ -328,7 +348,7 @@ function Pm2Panel({ servers, onError }: Props) {
               />
             ) : (
               <Pm2ProcessList
-                apps={filteredApps}
+                groups={filteredGroups}
                 busyApp={busyApp}
                 activeLogApp={logs?.app_name ?? null}
                 onLogs={(name) => void handleLogs(name)}
