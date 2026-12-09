@@ -192,8 +192,8 @@ function Pm2Panel({ servers, onError }: Props) {
     <PageShell className="pm2-page">
       <PageHero
         eyebrow="Операции"
-        title="PM2"
-        description="Процессы и cluster-инстансы: иерархия, статус, метрики, логи (50 строк) и управление."
+        title="Процессы и cluster-инстансы"
+        description="PM2: иерархия приложений, статус инстансов, метрики, логи (50 строк) и управление."
         actions={
           selectedServerId ? (
             <>
@@ -329,11 +329,11 @@ function Pm2Panel({ servers, onError }: Props) {
 
           <Panel
             className="pm2-panel"
-            title="Процессы и cluster-инстансы"
+            title="Список PM2"
             description={
               loadingApps
                 ? "Загрузка…"
-                : `Пользователь ${runAsUser} · действия управляют всем процессом PM2`
+                : `Пользователь ${runAsUser} · стоп / рестарт / удаление / логи — на весь процесс`
             }
           >
             {apps.length === 0 && !loadingApps ? (
